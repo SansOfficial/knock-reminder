@@ -21,6 +21,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
 
         // 默认作为菜单栏常驻应用（关闭设置窗口后隐藏 Dock 图标）
         NSApp.setActivationPolicy(.accessory)
+        applyAppIcon()
 
         store = ConfigStore()
         scheduler = ReminderScheduler(store: store)
@@ -178,8 +179,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
 
     // MARK: - 设置窗口
 
+    /// 显式加载 AppIcon.icns 到运行态图标，确保 Dock 与 Command+Tab 切换器立即显示新图标
+    private func applyAppIcon() {
+        if let url = Bundle.main.url(forResource: "AppIcon", withExtension: "icns")
+            ?? ResourceLocator.url(forRelativePath: "AppIcon.icns"),
+           let img = NSImage(contentsOf: url) {
+            NSApp.applicationIconImage = img
+        }
+    }
+
     private func openSettingsWindow() {
         NSApp.setActivationPolicy(.regular)
+        applyAppIcon()
         if let win = settingsWindow {
             win.makeKeyAndOrderFront(nil)
             NSApp.activate(ignoringOtherApps: true)
