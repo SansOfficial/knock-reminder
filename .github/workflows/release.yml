@@ -58,7 +58,7 @@ jobs:
             gh release upload "$TAG" dist/*.dmg --clobber
           else
             gh release create "$TAG" dist/*.dmg \
-              --title "敲屏提醒 $TAG（macOS 原生版）" \
+              --title "敲屏提醒 ${TAG}（macOS 原生版）" \
               --notes-file release-notes.md \
               --generate-notes
           fi
