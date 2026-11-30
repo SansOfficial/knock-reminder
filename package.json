@@ -1,6 +1,6 @@
 {
   "name": "knock-reminder",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "description": "敲屏提醒小助手:选一个形象,到点了它会敲你的屏幕提醒喝水、提肛、起身",
   "main": "src/main.js",
   "scripts": {

@@ -42,7 +42,8 @@ out vec4 outColor;
 
 uniform vec2 uRes;          // 画布尺寸(CSS 像素)
 uniform sampler2D uNorm;    // rg: 碎片错位方向, b: 碎片光泽, a: 有碎片
-uniform sampler2D uCrack;   // r: 裂纹线, g: 粉碎区白雾, b: 细碎纹(预乘,带 mipmap,用来取模糊版)
+uniform sampler2D uCrack;   // r: 裂纹线, g: 粉碎区白雾, b: 细碎纹(预乘)
+uniform sampler2D uHalo;    // 1/8 分辨率裂纹光晕贴图，替代高开销的每帧全屏 generateMipmap
 uniform sampler2D uChar;    // 形象(预乘)
 uniform vec4 uCharRect;     // 形象贴图在画布上的位置 x, y, w, h
 uniform vec2 uCenter;       // 撞击点
@@ -108,7 +109,7 @@ void main() {
   vec4 nm = texture(uNorm, uv);
   float m = nm.a * front * uGlass;
   vec4 ck = texture(uCrack, uv) * uGlass;
-  float halo = textureLod(uCrack, uv, 4.).r * uGlass;
+  float halo = texture(uHalo, uv).r * uGlass;
 
   if (m < .002 && halo < .002 && ck.r + ck.g + ck.b < .002) {
     outColor = charFx(px) * uAlpha;
@@ -520,31 +521,35 @@ void main() {
       gl.vertexAttribPointer(loc, 2, gl.FLOAT, false, 0, 0);
 
       this.u = {};
-      for (const n of ['uRes', 'uNorm', 'uCrack', 'uChar', 'uCharRect', 'uCenter', 'uFront', 'uRefr', 'uFlash', 'uAlpha', 'uGlass', 'uFresh', 'uZoom', 'uDist', 'uBevel', 'uBevelW']) {
+      for (const n of ['uRes', 'uNorm', 'uCrack', 'uHalo', 'uChar', 'uCharRect', 'uCenter', 'uFront', 'uRefr', 'uFlash', 'uAlpha', 'uGlass', 'uFresh', 'uZoom', 'uDist', 'uBevel', 'uBevelW']) {
         this.u[n] = gl.getUniformLocation(this.prog, n);
       }
 
-      // 裂纹线要清晰,用设备像素
+      // 裂纹线要清晰,用设备像素；光晕用 1/8 分辨率小画布，彻底避免每帧全屏 generateMipmap
       this.crackC = canvas2d(W * dpr, H * dpr);
       this.crackX = this.crackC.getContext('2d');
       this.crackX.globalCompositeOperation = 'lighter';
       this.crackX.lineCap = 'round';
       this.crackX.lineJoin = 'round';
 
+      this.haloC = canvas2d(Math.max(32, Math.round(W / 8)), Math.max(32, Math.round(H / 8)));
+      this.haloX = this.haloC.getContext('2d');
+
       gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true);
       this.tNorm = this.texture(0);
       gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, 1, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array(4));
-      const levels = Math.floor(Math.log2(Math.max(this.crackC.width, this.crackC.height))) + 1;
-      this.tCrack = this.texture(1, true);
-      gl.texStorage2D(gl.TEXTURE_2D, levels, gl.RGBA8, this.crackC.width, this.crackC.height);
-      gl.generateMipmap(gl.TEXTURE_2D);
+      this.tCrack = this.texture(1, false);
+      gl.texStorage2D(gl.TEXTURE_2D, 1, gl.RGBA8, this.crackC.width, this.crackC.height);
       this.tChar = this.texture(2);
+      this.tHalo = this.texture(3, false);
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, 1, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array(4));
       this.tDist = this.texture(4);
       gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, 1, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array([255, 255, 255, 255]));
 
       gl.uniform1i(this.u.uNorm, 0);
       gl.uniform1i(this.u.uCrack, 1);
       gl.uniform1i(this.u.uChar, 2);
+      gl.uniform1i(this.u.uHalo, 3);
       gl.uniform1i(this.u.uDist, 4);
       gl.uniform1f(this.u.uBevel, BEVEL);
       gl.uniform1f(this.u.uBevelW, BEVEL_W);
@@ -733,7 +738,12 @@ void main() {
       gl.activeTexture(gl.TEXTURE1);
       gl.bindTexture(gl.TEXTURE_2D, this.tCrack);
       gl.texSubImage2D(gl.TEXTURE_2D, 0, x0, y0, gl.RGBA, gl.UNSIGNED_BYTE, tmp);
-      gl.generateMipmap(gl.TEXTURE_2D);
+      // 同步更新 1/8 低分辨率光晕贴图（极小尺寸，几乎零耗时）
+      this.haloX.clearRect(0, 0, this.haloC.width, this.haloC.height);
+      this.haloX.drawImage(src, 0, 0, this.haloC.width, this.haloC.height);
+      gl.activeTexture(gl.TEXTURE3);
+      gl.bindTexture(gl.TEXTURE_2D, this.tHalo);
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, this.haloC);
     }
 
     frame() {

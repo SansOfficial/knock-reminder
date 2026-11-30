@@ -338,12 +338,32 @@ function impact(vx, vy, heavy) {
   debris?.burst(hitAt[0], hitAt[1], heavy ? 12 : 6, Math.max(0.6, figW / 560));
   knockSound(glassHit, heavy);
 
-  // 震屏
+  // 震屏：使用 Web Animations API 在合成器线程运行，避免 class 切换 + offsetWidth 强制同步回流
   const shaker = $('#shaker');
-  const cls = heavy ? 'shake-heavy' : 'shake';
-  shaker.classList.remove('shake', 'shake-heavy');
-  void shaker.offsetWidth;
-  shaker.classList.add(cls);
+  const shakeFrames = heavy
+    ? [
+        { transform: 'translate(0, 0)' },
+        { transform: 'translate(-24px, 15px)', offset: 0.08 },
+        { transform: 'translate(20px, -16px)', offset: 0.18 },
+        { transform: 'translate(-14px, 11px)', offset: 0.3 },
+        { transform: 'translate(10px, -7px)', offset: 0.44 },
+        { transform: 'translate(-5px, 4px)', offset: 0.6 },
+        { transform: 'translate(3px, -2px)', offset: 0.78 },
+        { transform: 'translate(0, 0)' },
+      ]
+    : [
+        { transform: 'translate(0, 0)' },
+        { transform: 'translate(-12px, 7px)', offset: 0.15 },
+        { transform: 'translate(10px, -8px)', offset: 0.3 },
+        { transform: 'translate(-7px, 5px)', offset: 0.45 },
+        { transform: 'translate(5px, -3px)', offset: 0.6 },
+        { transform: 'translate(-2px, 1px)', offset: 0.8 },
+        { transform: 'translate(0, 0)' },
+      ];
+  shaker.animate(shakeFrames, {
+    duration: heavy ? 460 : 320,
+    easing: heavy ? 'cubic-bezier(.2, .6, .3, 1)' : 'cubic-bezier(.36, .07, .19, .97)',
+  });
 
   // 冲击白光:拳头处一团强光,重击时整屏再闪一下
   const flash = $('#flash');
@@ -503,7 +523,30 @@ function startCountdown(sec) {
     if (e.key === 'Escape' || e.key === 'Enter') leave('done');
   });
 
-  // 所有资源解码并完成首帧绘制后，立刻通知主进程显示窗口，避免透明全屏窗口提前抢占焦点
+  // 提前预热音频上下文，避免第一拳命中时同步初始化 CoreAudio 导致主线程停顿
+  if (data.sound && data.volume > 0) {
+    try {
+      audio = new AudioContext();
+      audio.resume().catch(() => {});
+    } catch {}
+  }
+
+  // 在窗口显示前提前算好第一拳碎玻璃贴图并上传到 GPU，彻底消除挥拳前/命中瞬间的 CPU 阻塞
+  if (glass && !glass.cracked) {
+    if (sprite) {
+      const firstHit = sprite.combo.find((c) => c[2] === 'hit');
+      if (firstHit) {
+        const [px, py] = fistPoint(firstHit[3], firstHit[4]);
+        glass.prepare(px, py);
+      }
+    } else {
+      const r = $('#figure').getBoundingClientRect();
+      const [px, py] = toLocal(r.left + r.width / 2, r.top + r.height * 0.3);
+      glass.prepare(px, py);
+    }
+  }
+
+  // 所有资源解码、预计算并完成首帧绘制后，再通知主进程显示窗口
   window.api.overlayReady();
   await new Promise(requestAnimationFrame);
 
@@ -514,23 +557,6 @@ function startCountdown(sec) {
   ).finished;
 
   startCountdown(data.autoCloseSec);
-  // 利用挥拳前的停顿提前预计算碎玻璃贴图，确保第一拳命中瞬间零卡顿
-  if (glass && !glass.cracked) {
-    setTimeout(() => {
-      if (!running || glass.cracked) return;
-      if (sprite) {
-        const firstHit = sprite.combo.find((c) => c[2] === 'hit');
-        if (firstHit) {
-          const [px, py] = fistPoint(firstHit[3], firstHit[4]);
-          glass.prepare(px, py);
-        }
-      } else {
-        const r = $('#figure').getBoundingClientRect();
-        const [px, py] = toLocal(r.left + r.width / 2, r.top + r.height * 0.3);
-        glass.prepare(px, py);
-      }
-    }, 60);
-  }
   if (sprite) await playIdle(400); // 先瞪一眼再动手
   knockLoop();
 })();
