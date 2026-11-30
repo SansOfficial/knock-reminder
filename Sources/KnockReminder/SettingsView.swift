@@ -32,8 +32,17 @@ struct SettingsView: View {
         VStack(spacing: 0) {
             // 顶部品牌栏
             HStack(spacing: 12) {
-                Text("👊")
-                    .font(.system(size: 32))
+                if let url = store.builtinCharacters.first?.thumbURL, let img = NSImage(contentsOf: url) {
+                    Image(nsImage: img)
+                        .resizable()
+                        .aspectRatio(contentMode: .fit)
+                        .frame(width: 40, height: 40)
+                        .background(Color(red: 0.90, green: 0.95, blue: 1.0))
+                        .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+                } else {
+                    Text("👊")
+                        .font(.system(size: 32))
+                }
                 VStack(alignment: .leading, spacing: 2) {
                     Text("敲屏提醒")
                         .font(.system(size: 20, weight: .bold))

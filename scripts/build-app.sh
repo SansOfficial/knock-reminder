@@ -40,6 +40,10 @@ if [[ -d "$RESOURCE_BUNDLE" ]]; then
 else
   cp -R "$ROOT_DIR/Sources/KnockReminder/Resources/"* "$RES_DIR/"
 fi
+# 将应用图标放到 Contents/Resources/AppIcon.icns 供 Finder 与 Dock 加载
+if [[ -f "$ROOT_DIR/Sources/KnockReminder/Resources/AppIcon.icns" ]]; then
+  cp "$ROOT_DIR/Sources/KnockReminder/Resources/AppIcon.icns" "$RES_DIR/AppIcon.icns"
+fi
 
 # 生成 Info.plist
 cat > "$CONTENTS_DIR/Info.plist" <<EOF
@@ -53,6 +57,8 @@ cat > "$CONTENTS_DIR/Info.plist" <<EOF
   <string>${APP_NAME}</string>
   <key>CFBundleExecutable</key>
   <string>${BIN_NAME}</string>
+  <key>CFBundleIconFile</key>
+  <string>AppIcon</string>
   <key>CFBundleIdentifier</key>
   <string>${BUNDLE_ID}</string>
   <key>CFBundleInfoDictionaryVersion</key>

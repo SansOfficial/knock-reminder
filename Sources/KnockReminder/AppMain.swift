@@ -78,10 +78,20 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         self.statusItem = item
     }
 
-    /// 运行时绘制橙色圆形小图标（与原版视觉一致）
+    /// 使用内置鲸鱼娘头像作为顶部菜单栏图标（找不到时降级为橙色圆点）
     private func makeTrayIcon() -> NSImage {
-        let size = NSSize(width: 18, height: 18)
-        let img = NSImage(size: size, flipped: false) { rect in
+        let size = NSSize(width: 20, height: 20)
+        if let thumbURL = store.builtinCharacters.first?.thumbURL,
+           let src = NSImage(contentsOf: thumbURL) {
+            let img = NSImage(size: size, flipped: false) { rect in
+                NSGraphicsContext.current?.imageInterpolation = .high
+                src.draw(in: rect.insetBy(dx: 0.5, dy: 0.5))
+                return true
+            }
+            img.isTemplate = false
+            return img
+        }
+        return NSImage(size: size, flipped: false) { rect in
             let inset = rect.insetBy(dx: 2, dy: 2)
             let path = NSBezierPath(ovalIn: inset)
             let grad = NSGradient(
@@ -91,7 +101,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
             grad?.draw(in: path, relativeCenterPosition: NSPoint(x: 0, y: 0.25))
             return true
         }
-        return img
     }
 
     private func rebuildStatusMenu() {
