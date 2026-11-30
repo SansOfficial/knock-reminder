@@ -1,49 +1,39 @@
-# 敲屏提醒
+# 敲屏提醒（macOS 原生版）
 
-到点了,选好的形象会从屏幕底部探出头来,用拳头"咚咚咚"敲你的屏幕:屏幕震动、玻璃裂纹、敲击声,直到你点「搞定」或「稍后再敲」。
+到点了，选好的形象会从屏幕底部探出头来，用拳头“咚咚咚”敲你的屏幕：屏幕震动、Metal 碎玻璃裂纹、敲击声，直到你点「搞定」或「稍后再敲」。
 
-Electron 实现,一套代码同时支持 macOS 和 Windows,无需任何图片/音频资源(形象用 emoji,声音用 WebAudio 合成)。
+本分支（`macos-native`）使用 **Swift + AppKit + SwiftUI + Metal + AVAudioEngine** 纯原生重写（macOS 13+）：
+- **超轻量**：安装包约 4–5 MB，常驻菜单栏内存约 20 MB
+- **零卡顿 120Hz**：精灵图一次上传 GPU，Metal 着色器完成碎玻璃折射/断面/色散/羽化/径向模糊，后台线程异步计算裂纹网与欧氏距离场，音频离线预合成零延迟播放
+- **配置兼容**：沿用 `~/Library/Application Support/knock-reminder/config.json`，与 Electron 版无缝衔接
 
-## 运行
-
-```bash
-npm install
-npm start              # 启动,打开设置窗口,常驻菜单栏/托盘
-npm start -- --demo    # 启动后立刻敲一次,看效果
-```
-
-## 打包
+## 本地运行与打包
 
 ```bash
-npm run dist:mac       # 在 macOS 上打 .dmg
-npm run dist:win       # 打 Windows 安装包 .exe(建议在 Windows 上或 CI 里打)
+# 直接运行（加 --demo 启动后立刻敲一次）
+swift run KnockReminder -- --demo
+
+# 编译并打包 敲屏提醒.app 与 .dmg（产物在 dist/）
+./scripts/build-app.sh 0.2.0
 ```
 
-产物在 `dist/`。未签名的 mac 包首次打开需要右键 →「打开」。
+## 目录结构
 
-## 功能
-
-- 提醒事项:自定义名称、提醒语、形象;「每隔 N 分钟」或「每天固定时间」两种方式;一键「试一下」
-- 形象:10 个内置 + 随机 + 上传自己的图片(推荐透明背景 PNG/GIF)
-- 活跃时段、仅工作日、锁屏/睡眠期间不打扰(回来后重新计时)
-- 声音开关与音量、背景压暗、自动收起秒数、稍后再敲间隔、开机自启
-- 碎玻璃:只有一个撞击点,每一拳让裂纹从撞击点飞快地窜出去,三拳裂满整屏;每条主裂纹和分叉都一直裂到屏幕边缘。形象在玻璃后面,会被碎片错开
-- 浮层弹在鼠标所在的显示器,可盖住全屏应用;Esc / Enter 直接关闭
+```
+Package.swift                             Swift Package 工程定义
+scripts/build-app.sh                      编译、签名与 .dmg 打包脚本
+Sources/KnockReminder/
+  AppMain.swift                           应用入口、单实例检测、菜单栏常驻、预热
+  ConfigStore.swift                       配置模型、JSON 持久化、SMAppService 开机自启
+  Scheduler.swift                         定时调度（间隔/定点）、活跃时段、锁屏/休眠监听
+  SoundEngine.swift                       AVAudioEngine 离线合成敲击与碎玻璃音效
+  CrackGenerator.swift                    裂纹网生成、泛洪分割与 Felzenszwalb 欧氏距离场
+  GlassRenderer.swift                     Metal (MTKView) 碎玻璃与形象着色器渲染、碎屑粒子
+  OverlayWindow.swift                     透明全屏 NSPanel 浮层、120Hz 动画状态机与提醒卡片
+  SettingsView.swift                      SwiftUI 原生设置窗口与提醒编辑器
+  Resources/characters/whale-maid/        默认形象「鲸鱼娘」精灵图与时间轴
+```
 
 ## 形象与授权
 
-默认形象「鲸鱼娘」是 30 帧的精灵图,放在 `src/characters/whale-maid/`:`sheet.png` 是素材,`meta.json` 是播放时间轴(每帧停多久、哪一帧砸中)。调打击感的方法见该目录的 README。
-
-鲸鱼娘的角色原型是「溟月」(画师上善无形,CC BY-NC-SA 4.0),女仆版设计来自 ZipZipPipe。因此本程序**只能自用或免费分享,不得商用**,分发时需要保留署名。
-
-## 结构
-
-```
-src/main.js        主进程:配置、调度、托盘、浮层窗口
-src/preload.js     渲染进程可用的 api
-src/overlay.*      敲屏浮层(动画、提醒卡片、声音)
-src/glass.js       WebGL 碎玻璃:放射/环形裂纹、断面光影与色散、形象的碎片错位、飞溅碎屑
-src/settings.*     设置界面
-```
-
-配置保存在系统用户数据目录下的 `config.json`(mac:`~/Library/Application Support/knock-reminder/`,Windows:`%APPDATA%\knock-reminder\`)。
+鲸鱼娘的角色原型是「溟月」（画师上善无形，CC BY-NC-SA 4.0），女仆版设计来自 ZipZipPipe。本程序**只能自用或免费分享，不得商用**，分发时需要保留署名。
